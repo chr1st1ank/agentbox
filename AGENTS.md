@@ -22,8 +22,16 @@ host-side decrypt at VM create). Never committed.
 
 - `msb` (`msb doctor` must pass; needs `/dev/kvm`)
 - `age`, `docker`, `task`, `jq`
-- `omp` on the host (mise `github:can1357/oh-my-pi`) — baked into the image at
+- `omp` on the host (mise `github:can1357-oh-my-pi`) — baked into the image at
   `task image:load` time
+
+## Guest toolset
+
+apt: git, git-lfs, gh, jq, python3+pip+venv, make, build-essential, file,
+rsync, unzip/zip, podman (+crun, uidmap, fuse-overlayfs, slirp4netns).
+From the host via `task image:stage-tools` (mise installs preferred since
+Arch binaries may need newer glibc): omp, bat, fd, eza, yq, ruff, uv, task.
+Node 24 + npm come from the `node:24-bookworm-slim` stage.
 
 ## Commands
 

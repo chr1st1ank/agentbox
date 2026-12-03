@@ -21,8 +21,18 @@ tasks:
       - mkdir -p .artifacts/host-tools
       - >-
         for t in {{.HOST_TOOLS}}; do
-          p="$(command -v "$t")" || { echo "missing host tool: $t" >&2; exit 1; }
+          # Resolve the configured version first (matches what `omp` runs on
+          # the host); mise install only fills gaps for tools not configured.
+          p="$(mise which "$t" 2>/dev/null || true)"
+          if [ -z "$p" ]; then
+            mise install -y "$t@latest" >/dev/null 2>&1 || true
+            p="$(find "$HOME/.local/share/mise/installs/$t" -type f -name "$t" 2>/dev/null | head -1)"
+          fi
+          if [ -z "$p" ]; then p="$(command -v "$t" 2>/dev/null || true)"; fi
+          case "$p" in *mise/shims*) p="";; esac
+          [ -n "$p" ] && [ -f "$p" ] || { echo "missing host tool: $t" >&2; exit 1; }
           cp -L "$p" ".artifacts/host-tools/$t"
+          echo "staged $t <- $p"
         done
 
   image:build:

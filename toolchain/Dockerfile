@@ -2,8 +2,8 @@
 FROM node:24-bookworm-slim AS node
 FROM debian:bookworm-slim
 
-# Host single-binary tools via --build-context host-tools=<dir>.
-# Resolved shims → real binaries, so mise updates only need a rebuild.
+# Host single-binary tools staged by `task image:stage-tools` (mise builds
+# preferred — Arch host binaries may link glibc > bookworm's 2.36).
 COPY --from=host-tools omp bat fd eza yq ruff uv task /usr/local/bin/
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
