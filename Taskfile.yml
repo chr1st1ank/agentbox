@@ -1,0 +1,41 @@
+version: "3"
+
+vars:
+  IMAGE: omp-box-toolchain:local
+  HOST_TOOLS: omp bat fd eza yq ruff uv task
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  doctor:
+    desc: Check microsandbox installation
+    cmds:
+      - msb doctor
+
+  image:stage-tools:
+    desc: Stage host binaries into .artifacts/host-tools
+    cmds:
+      - mkdir -p .artifacts/host-tools
+      - >-
+        for t in {{.HOST_TOOLS}}; do
+          p="$(command -v "$t")" || { echo "missing host tool: $t" >&2; exit 1; }
+          cp -L "$p" ".artifacts/host-tools/$t"
+        done
+
+  image:build:
+    desc: Build the toolchain image with host binaries baked in
+    deps:
+      - image:stage-tools
+    cmds:
+      - docker build --build-context 'host-tools={{.TASKFILE_DIR}}/.artifacts/host-tools' --tag '{{.IMAGE}}' ./toolchain
+
+  image:load:
+    desc: Export and load the toolchain image into msb
+    deps:
+      - image:build
+    cmds:
+      - docker image save --output .artifacts/toolchain.tar '{{.IMAGE}}'
+      - msb load --input .artifacts/toolchain.tar --tag '{{.IMAGE}}'

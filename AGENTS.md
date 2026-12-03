@@ -1,0 +1,53 @@
+# agentbox
+
+Run [omp](https://github.com/can1357/oh-my-pi) inside a
+[microsandbox](https://github.com/superradcompany/microsandbox) (`msb`) microVM.
+
+## Layout
+
+- `omp-box` — the launcher; link to `~/.local/bin/omp-box` (`ln -s .../agentbox/omp-box
+  ~/.local/bin/omp-box`) or add this dir to `PATH`
+- `toolchain/Dockerfile` — debian-slim + git/gh/curl + the host `omp` binary
+  injected via `--build-context host-tools`
+- `sandbox.yaml` — VM config: mounts, `policy: public` egress, TLS inspection
+- `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
+  placeholders; the host proxy injects real values for `allow` hosts only)
+- `Taskfile.yml` — `task image:load` builds + loads the toolchain image
+- `secrets.env.example` — format reference for `.env.age` contents
+
+Per-directory secrets live at `~/.codevault/<dirname>/.env.age` (`age -p`,
+host-side decrypt at VM create). Never committed.
+
+## Requirements
+
+- `msb` (`msb doctor` must pass; needs `/dev/kvm`)
+- `age`, `docker`, `task`, `jq`
+- `omp` on the host (mise `github:can1357/oh-my-pi`) — baked into the image at
+  `task image:load` time
+
+## Commands
+
+```sh
+omp-box --init          # create ~/.codevault/<basename>/.env.age
+omp-box                 # create VM ompbox-<basename> if needed, run omp
+omp-box --shell         # shell in the VM instead of omp
+omp-box --recreate      # re-decrypt .env.age, recreate VM
+omp-box --stop          # msb stop
+task image:load      # rebuild toolchain after host omp updates
+```
+
+## Mounts / boundaries
+
+| Host path              | Guest path           | Mode | Notes                        |
+|------------------------|----------------------|------|------------------------------|
+| `$PWD` (of `omp-box` run) | `/workspace`         | rw   | project root                 |
+| `~/.omp`               | `/root/.omp`         | rw   | **shared with host sessions**|
+| `~/.config/omp`        | `/root/.config/omp`  | ro   | `shared.yml` overlay         |
+| `~/.gitconfig`         | `/root/.gitconfig`   | ro   | identity only, no creds      |
+
+- `~/.omp` rw → `agent.db` is shared. Don't run host `omp` and `omp-box`
+  concurrently (SQLite over virtiofs, untested locking).
+- `~/.codevault` is never mounted; `.env.age` is decrypted on the host before
+  `msb create` and the plaintext only exists in the host process env.
+- `secrets.yaml` decides where substituted secrets may go (`allow` hosts);
+  guest env holds `$MSB_*` placeholders either way.

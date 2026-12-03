@@ -1,0 +1,20 @@
+image: "omp-box-toolchain:local"
+pull_policy: never
+cpus: 2
+memory: "4G"
+workdir: "/workspace"
+security: default
+env:
+  PI_CONFIG_FILES: "/root/.config/omp/shared.yml"
+mounts:
+  - "/home/christian/.omp:/root/.omp:rw"
+  - "/home/christian/.config/omp:/root/.config/omp:ro"
+  - "/home/christian/.gitconfig:/root/.gitconfig:ro"
+network:
+  policy: public
+  ports:
+    - "127.0.0.1:8000:8000"
+    - "127.0.0.1:3000:3000"
+  tls:
+    enabled: true
+  trust_host_cas: false

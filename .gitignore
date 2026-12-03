@@ -1,0 +1,4 @@
+.artifacts/
+*.tar
+.env
+.env.age

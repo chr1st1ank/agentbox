@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# omp-box — run omp inside a microsandbox VM.
+#
+# Usage:
+#   omp-box [dir]          run omp in (or create) the sandbox for <dir>'s basename
+#   omp-box --init [dir]   create ~/.codevault/<basename>/.env.age interactively
+#   omp-box --shell [dir]  open a shell in the VM instead of running omp
+#   omp-box --recreate [dir] force `msb create` (re-prompts for the passphrase)
+#   omp-box --stop [dir]   stop the VM
+#
+# Layout:
+#   ~/.codevault/<basename>/.env.age   age -p encrypted env file (host-only)
+#   ~/code/agentbox                    toolchain image + sandbox/secrets yaml
+#
+# Mounts: $PWD rw → /workspace, ~/.omp rw → /root/.omp, ~/.config/omp ro,
+# ~/.gitconfig ro. WARNING: ~/.omp is shared with host sessions — don't run
+# host omp and omp-box at the same time.
+
+set -euo pipefail
+
+AGENTBOX="${OMPB_AGENTBOX:-$HOME/code/agentbox}"
+CODEVAULT="${OMPB_CODEVAULT:-$HOME/.codevault}"
+VM_PREFIX="ompbox"
+
+die() { printf 'omp-box: %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null || die "missing dependency: $1"; }
+
+need msb
+need age
+need docker
+
+MODE=run
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --init) MODE=init ;;
+    --shell) MODE=shell ;;
+    --recreate) MODE=recreate ;;
+    --stop) MODE=stop ;;
+    --*) die "unknown flag: $1" ;;
+    *) break ;;
+  esac
+  shift
+done
+
+WORKDIR="$(realpath "${1:-$PWD}")"
+[ -d "$WORKDIR" ] || die "not a directory: $WORKDIR"
+NAME="$(basename "$WORKDIR")"
+VM="$VM_PREFIX-$NAME"
+ENV_AGE="$CODEVAULT/$NAME/.env.age"
+
+case "$MODE" in
+  init)
+    mkdir -p "$CODEVAULT/$NAME"
+    [ -f "$ENV_AGE" ] && die "$ENV_AGE already exists (delete it first to re-init)"
+    printf 'Enter .env contents (KEY=value lines), end with Ctrl-D:\n'
+    age -p -o "$ENV_AGE"
+    chmod 600 "$ENV_AGE"
+    echo "wrote $ENV_AGE"
+    exit 0
+    ;;
+  stop)
+    exec msb stop "$VM"
+    ;;
+esac
+
+# Create or recreate the VM.
+if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
+  [ -f "$ENV_AGE" ] || die "no $ENV_AGE — run 'omp-box --init' first"
+
+  # Decrypt on the host and export every KEY=value; secrets.yaml's ${VAR}
+  # references resolve at `msb create` time.
+  decrypted="$(age -d "$ENV_AGE")" || die "age decryption failed"
+  env_args=()
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in ''|\#*) continue ;; esac
+    key="${line%%=*}"
+    val="${line#*=}"
+    export "$key=$val"                       # secrets.yaml ${VAR} resolves here
+    env_args+=(-e "$key=\$MSB_$key")         # guest sees the placeholder
+  done <<< "$decrypted"
+  msb create --replace \
+    --name "$VM" \
+    --conf "$AGENTBOX/sandbox.yaml" \
+    --secret-conf "$AGENTBOX/secrets.yaml" \
+    --mount-dir "$WORKDIR:/workspace" \
+    "${env_args[@]}"
+fi
+
+# VM exists: run inside it.
+case "$MODE" in
+  shell) exec msb exec -t "$VM" -- bash ;;
+  *)     exec msb exec -t "$VM" -- omp "$@" ;;
+esac
