@@ -94,6 +94,12 @@ sync_omp_config() {
 # Create or recreate the VM.
 if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
   [ -f "$ENV_AGE" ] || die "no $ENV_AGE — run 'omp-box --init' first"
+  if ! msb image inspect omp-box-toolchain:local >/dev/null 2>&1; then
+    docker image inspect omp-box-toolchain:local >/dev/null 2>&1 \
+      || die "image omp-box-toolchain:local missing — run 'task image' in $AGENTBOX"
+    printf 'omp-box: loading omp-box-toolchain:local from Docker into msb...\n' >&2
+    docker image save omp-box-toolchain:local | msb load --tag omp-box-toolchain:local
+  fi
 
   # Decrypt on the host and export every KEY=value; secrets.yaml's ${VAR}
   # references resolve at `msb create` time.

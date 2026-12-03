@@ -15,8 +15,8 @@ tasks:
     cmds:
       - msb doctor
 
-  image:stage-tools:
-    desc: Stage host binaries into .artifacts/host-tools
+  image:
+    desc: Build and load the toolchain image into msb
     cmds:
       - mkdir -p .artifacts/host-tools
       - >-
@@ -34,18 +34,5 @@ tasks:
           cp -L "$p" ".artifacts/host-tools/$t"
           echo "staged $t <- $p"
         done
-
-  image:build:
-    desc: Build the toolchain image with host binaries baked in
-    deps:
-      - image:stage-tools
-    cmds:
       - docker build --build-context 'host-tools={{.TASKFILE_DIR}}/.artifacts/host-tools' --tag '{{.IMAGE}}' ./toolchain
-
-  image:load:
-    desc: Export and load the toolchain image into msb
-    deps:
-      - image:build
-    cmds:
-      - docker image save --output .artifacts/toolchain.tar '{{.IMAGE}}'
-      - msb load --input .artifacts/toolchain.tar --tag '{{.IMAGE}}'
+      - docker image save '{{.IMAGE}}' | msb load --tag '{{.IMAGE}}'

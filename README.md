@@ -10,7 +10,7 @@ inside a [microsandbox](https://github.com/superradcompany/microsandbox) microVM
 - `sandbox.yaml` — VM config: mounts, `policy: public` egress, TLS inspection
 - `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
   placeholders; the host proxy injects real values for `allow`-listed hosts)
-- `Taskfile.yml` — `task image:load` builds + loads the toolchain image
+- `Taskfile.yml` — `task image` builds + loads the toolchain image
 
 The launcher is `omp-box` in this repo — link it to `~/.local/bin/omp-box` or put the
 repo on `PATH`. Per-directory encrypted secrets live in
@@ -19,7 +19,7 @@ repo on `PATH`. Per-directory encrypted secrets live in
 ## First run
 
 ```sh
-task image:load            # once (or after host omp updates)
+task image                    # once (or after host omp updates)
 cd <project>
 omp-box --init                # create ~/.codevault/<dirname>/.env.age
 omp-box                       # creates VM ompbox-<dirname>, then runs omp

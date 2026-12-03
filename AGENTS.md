@@ -12,7 +12,7 @@ Run [omp](https://github.com/can1357/oh-my-pi) inside a
 - `sandbox.yaml` — VM config: mounts, `policy: public` egress, TLS inspection
 - `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
   placeholders; the host proxy injects real values for `allow` hosts only)
-- `Taskfile.yml` — `task image:load` builds + loads the toolchain image
+- `Taskfile.yml` — `task image` builds + loads the toolchain image
 - `secrets.env.example` — format reference for `.env.age` contents
 
 Per-directory secrets live at `~/.codevault/<dirname>/.env.age` (`age -p`,
@@ -23,13 +23,13 @@ host-side decrypt at VM create). Never committed.
 - `msb` (`msb doctor` must pass; needs `/dev/kvm`)
 - `age`, `docker`, `task`, `jq`, `sqlite3`
 - `omp` on the host (mise `github:can1357-oh-my-pi`) — baked into the image at
-  `task image:load` time
+  `task image` time
 
 ## Guest toolset
 
 apt: git, git-lfs, gh, jq, python3+pip+venv, make, build-essential, file,
 rsync, unzip/zip, podman (+crun, uidmap, fuse-overlayfs, slirp4netns).
-From the host via `task image:stage-tools` (mise installs preferred since
+From the host via `task image` (mise installs preferred since
 Arch binaries may need newer glibc): omp, bat, fd, eza, yq, ruff, uv, task.
 Node 24 + npm come from the `node:24-bookworm-slim` stage.
 
@@ -41,7 +41,7 @@ omp-box                 # create VM ompbox-<basename> if needed, run omp
 omp-box --shell         # shell in the VM instead of omp
 omp-box --recreate      # re-decrypt .env.age, recreate VM
 omp-box --stop          # msb stop
-task image:load      # rebuild toolchain after host omp updates
+task image              # rebuild toolchain after host omp updates
 ```
 
 ## Mounts / boundaries
