@@ -7,8 +7,6 @@ security: default
 env:
   PI_CONFIG_FILES: "/root/.config/omp/shared.yml"
 mounts:
-  - "/home/christian/.omp:/root/.omp:rw"
-  - "/home/christian/.config/omp:/root/.config/omp:ro"
   - "/home/christian/.gitconfig:/root/.gitconfig:ro"
 network:
   policy: public

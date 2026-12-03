@@ -10,15 +10,16 @@
 #
 # Layout:
 #   ~/.codevault/<basename>/.env.age   age -p encrypted env file (host-only)
-#   ~/code/agentbox                    toolchain image + sandbox/secrets yaml
+#   <repo-dir>                         toolchain image + sandbox/secrets yaml
 #
-# Mounts: $PWD rw → /workspace, ~/.omp rw → /root/.omp, ~/.config/omp ro,
-# ~/.gitconfig ro. WARNING: ~/.omp is shared with host sessions — don't run
-# host omp and omp-box at the same time.
+# Mounts: $PWD rw → /workspace, ~/.gitconfig ro, plus ro mounts for host omp
+# skills, plugins, and extensions (can be large). Host omp config (config.yml,
+# shared.yml, agent.db snapshot) is copied into the VM at startup.
 
 set -euo pipefail
 
-AGENTBOX="${OMPB_AGENTBOX:-$HOME/code/agentbox}"
+SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
+AGENTBOX="${OMPB_AGENTBOX:-$SCRIPT_DIR}"
 CODEVAULT="${OMPB_CODEVAULT:-$HOME/.codevault}"
 VM_PREFIX="ompbox"
 
@@ -28,6 +29,7 @@ need() { command -v "$1" >/dev/null || die "missing dependency: $1"; }
 need msb
 need age
 need docker
+need sqlite3
 
 MODE=run
 while [ $# -gt 0 ]; do
@@ -63,6 +65,32 @@ case "$MODE" in
     ;;
 esac
 
+sync_omp_config() {
+  local stage
+  stage="$(mktemp -d)"
+  trap 'rm -rf "$stage"' RETURN
+
+  mkdir -p "$stage/.omp/agent" "$stage/.config/omp"
+
+  if [ -f "$HOME/.omp/agent/config.yml" ]; then
+    cp -L "$HOME/.omp/agent/config.yml" "$stage/.omp/agent/config.yml"
+    chmod 600 "$stage/.omp/agent/config.yml"
+  fi
+
+  if [ -f "$HOME/.config/omp/shared.yml" ]; then
+    sed 's|~/.config/omp/|/root/.config/omp/|g; s|'"$HOME"'/.config/omp/|/root/.config/omp/|g' \
+      "$HOME/.config/omp/shared.yml" > "$stage/.config/omp/shared.yml"
+  fi
+
+  if [ -f "$HOME/.omp/agent/agent.db" ]; then
+    sqlite3 "$HOME/.omp/agent/agent.db" ".backup '$stage/.omp/agent/agent.db'"
+    chmod 600 "$stage/.omp/agent/agent.db"
+  fi
+
+  tar -C "$stage" -cf - .omp .config | msb exec --no-tty "$VM" -- \
+    sh -ec 'rm -f /root/.omp/agent/agent.db-wal /root/.omp/agent/agent.db-shm && tar -C /root --no-same-owner -xf -'
+}
+
 # Create or recreate the VM.
 if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
   [ -f "$ENV_AGE" ] || die "no $ENV_AGE — run 'omp-box --init' first"
@@ -78,13 +106,34 @@ if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
     export "$key=$val"                       # secrets.yaml ${VAR} resolves here
     env_args+=(-e "$key=\$MSB_$key")         # guest sees the placeholder
   done <<< "$decrypted"
+  mount_args=(--mount-dir "$WORKDIR:/workspace")
+  for spec in \
+    "$HOME/.omp/plugins:/root/.omp/plugins" \
+    "$HOME/.omp/agent/skills:/root/.omp/agent/skills" \
+    "$HOME/.omp/agent/extensions:/root/.omp/agent/extensions" \
+    "$HOME/.config/omp/extensions:/root/.config/omp/extensions"
+  do
+    host_dir="${spec%%:*}"
+    guest_dir="${spec#*:}"
+    if [ -e "$host_dir" ]; then
+      resolved="$(realpath "$host_dir")"
+      [ -d "$resolved" ] && mount_args+=(--mount-dir "$resolved:$guest_dir:ro")
+    fi
+  done
+
   msb create --replace \
     --name "$VM" \
     --conf "$AGENTBOX/sandbox.yaml" \
     --secret-conf "$AGENTBOX/secrets.yaml" \
-    --mount-dir "$WORKDIR:/workspace" \
+    "${mount_args[@]}" \
     "${env_args[@]}"
 fi
+
+if ! msb status -q "$VM" | grep -Fxq "$VM"; then
+  msb start "$VM"
+fi
+
+sync_omp_config
 
 # VM exists: run inside it.
 case "$MODE" in

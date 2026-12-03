@@ -21,7 +21,7 @@ host-side decrypt at VM create). Never committed.
 ## Requirements
 
 - `msb` (`msb doctor` must pass; needs `/dev/kvm`)
-- `age`, `docker`, `task`, `jq`
+- `age`, `docker`, `task`, `jq`, `sqlite3`
 - `omp` on the host (mise `github:can1357-oh-my-pi`) — baked into the image at
   `task image:load` time
 
@@ -46,15 +46,20 @@ task image:load      # rebuild toolchain after host omp updates
 
 ## Mounts / boundaries
 
-| Host path              | Guest path           | Mode | Notes                        |
-|------------------------|----------------------|------|------------------------------|
-| `$PWD` (of `omp-box` run) | `/workspace`         | rw   | project root                 |
-| `~/.omp`               | `/root/.omp`         | rw   | **shared with host sessions**|
-| `~/.config/omp`        | `/root/.config/omp`  | ro   | `shared.yml` overlay         |
-| `~/.gitconfig`         | `/root/.gitconfig`   | ro   | identity only, no creds      |
+| Host path                             | Guest path                     | Mode | Notes                        |
+|---------------------------------------|--------------------------------|------|------------------------------|
+| `$PWD` (of `omp-box` run)             | `/workspace`                   | rw   | project root                 |
+| `~/.gitconfig`                        | `/root/.gitconfig`             | ro   | identity only, no creds      |
+| `~/.omp/plugins` (if present)         | `/root/.omp/plugins`           | ro   | installed omp plugins        |
+| `~/.omp/agent/skills` (resolved)      | `/root/.omp/agent/skills`      | ro   | skills (follows symlink)     |
+| `~/.omp/agent/extensions` (if present)| `/root/.omp/agent/extensions`  | ro   | agent extensions             |
+| `~/.config/omp/extensions` (if present)| `/root/.config/omp/extensions`| ro   | shared extensions            |
 
-- `~/.omp` rw → `agent.db` is shared. Don't run host `omp` and `omp-box`
-  concurrently (SQLite over virtiofs, untested locking).
+- Host omp config (`~/.omp/agent/config.yml`, `~/.config/omp/shared.yml`, and a
+  consistent `.backup` snapshot of `~/.omp/agent/agent.db`) is copied into
+  `/root/.omp` and `/root/.config/omp` at every `omp-box` start — never mounted.
+  Plugins, skills, and extensions are mounted `ro`. Guest sessions and runtime
+  state stay isolated inside the VM.
 - `~/.codevault` is never mounted; `.env.age` is decrypted on the host before
   `msb create` and the plaintext only exists in the host process env.
 - `secrets.yaml` decides where substituted secrets may go (`allow` hosts);

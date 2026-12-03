@@ -27,8 +27,10 @@ omp-box                       # creates VM ompbox-<dirname>, then runs omp
 
 ## Notes
 
-- `~/.omp` is mounted read-write in the guest — shared `agent.db` with host
-  sessions. Don't run host `omp` and `omp-box` concurrently.
+- Host `omp` config (`config.yml`, `shared.yml`, and an `agent.db` auth
+  snapshot) is copied into the guest on each `omp-box` run, while host plugins,
+  skills, and extensions are mounted read-only — guest sessions and state cannot
+  mutate host `~/.omp`.
 - Secrets in `.env.age` only take effect at `msb create`; `omp-box --recreate`
   after editing them.
 - `gh` auth is not configured in the guest — run `gh` from the host.
