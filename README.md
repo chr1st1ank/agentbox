@@ -5,12 +5,12 @@ inside a [microsandbox](https://github.com/superradcompany/microsandbox) microVM
 
 ## Layout
 
-- `toolchain/Dockerfile` — debian-slim + git/gh/curl + the host `omp` binary
-  (injected via `--build-context host-tools`, tracks mise updates on rebuild)
+- `toolchain/Dockerfile` — debian-slim + Node 24 + git/gh/curl/python/podman
 - `sandbox.yaml` — VM config: mounts, `policy: public` egress, TLS inspection
 - `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
   placeholders; the host proxy injects real values for `allow`-listed hosts)
-- `Taskfile.yml` — `task image` builds + loads the toolchain image
+- `Taskfile.yml` — `task image` builds the base image, loads it into `msb`, and
+  drops the duplicate Docker image tag
 
 The launcher is `omp-box` in this repo — link it to `~/.local/bin/omp-box` or put the
 repo on `PATH`. Per-directory encrypted secrets live in
@@ -19,7 +19,7 @@ repo on `PATH`. Per-directory encrypted secrets live in
 ## First run
 
 ```sh
-task image                    # once (or after host omp updates)
+task image                    # once (only needed when toolchain/Dockerfile changes)
 cd <project>
 omp-box --init                # create ~/.codevault/<dirname>/.env.age
 omp-box                       # creates VM ompbox-<dirname>, then runs omp
@@ -27,6 +27,9 @@ omp-box                       # creates VM ompbox-<dirname>, then runs omp
 
 ## Notes
 
+- Host CLI tools (`omp`, `bat`, `fd`, `eza`, `yq`, `ruff`, `uv`, `task`) are
+  mounted read-only into `/usr/local/bin/` at VM creation (`omp-box --recreate`
+  picks up new host versions without rebuilding the image).
 - Host `omp` config (`config.yml`, `shared.yml`, and an `agent.db` auth
   snapshot) is copied into the guest on each `omp-box` run, while host plugins,
   skills, and extensions are mounted read-only — guest sessions and state cannot

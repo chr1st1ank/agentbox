@@ -2,8 +2,6 @@ version: "3"
 
 vars:
   IMAGE: omp-box-toolchain:local
-  HOST_TOOLS: omp bat fd eza yq ruff uv task
-
 tasks:
   default:
     silent: true
@@ -16,23 +14,15 @@ tasks:
       - msb doctor
 
   image:
-    desc: Build and load the toolchain image into msb
+    desc: Build base toolchain image and load into msb
     cmds:
-      - mkdir -p .artifacts/host-tools
       - >-
-        for t in {{.HOST_TOOLS}}; do
-          # Resolve the configured version first (matches what `omp` runs on
-          # the host); mise install only fills gaps for tools not configured.
-          p="$(mise which "$t" 2>/dev/null || true)"
-          if [ -z "$p" ]; then
-            mise install -y "$t@latest" >/dev/null 2>&1 || true
-            p="$(find "$HOME/.local/share/mise/installs/$t" -type f -name "$t" 2>/dev/null | head -1)"
-          fi
-          if [ -z "$p" ]; then p="$(command -v "$t" 2>/dev/null || true)"; fi
-          case "$p" in *mise/shims*) p="";; esac
-          [ -n "$p" ] && [ -f "$p" ] || { echo "missing host tool: $t" >&2; exit 1; }
-          cp -L "$p" ".artifacts/host-tools/$t"
-          echo "staged $t <- $p"
-        done
-      - docker build --build-context 'host-tools={{.TASKFILE_DIR}}/.artifacts/host-tools' --tag '{{.IMAGE}}' ./toolchain
+        docker build --network host
+        ${HTTP_PROXY:+--build-arg "HTTP_PROXY=$HTTP_PROXY"}
+        ${HTTPS_PROXY:+--build-arg "HTTPS_PROXY=$HTTPS_PROXY"}
+        ${http_proxy:+--build-arg "http_proxy=$http_proxy"}
+        ${https_proxy:+--build-arg "https_proxy=$https_proxy"}
+        ${no_proxy:+--build-arg "no_proxy=$no_proxy"}
+        --tag '{{.IMAGE}}' ./toolchain
+      - defer: docker image rm '{{.IMAGE}}' >/dev/null
       - docker image save '{{.IMAGE}}' | msb load --tag '{{.IMAGE}}'

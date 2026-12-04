@@ -7,12 +7,14 @@ Run [omp](https://github.com/can1357/oh-my-pi) inside a
 
 - `omp-box` — the launcher; link to `~/.local/bin/omp-box` (`ln -s .../agentbox/omp-box
   ~/.local/bin/omp-box`) or add this dir to `PATH`
-- `toolchain/Dockerfile` — debian-slim + git/gh/curl + the host `omp` binary
-  injected via `--build-context host-tools`
+- `toolchain/Dockerfile` — base OS (`debian:bookworm-slim` + Node 24 + apt
+  packages); host CLI tools (`omp`, `bat`, `fd`, `eza`, `yq`, `ruff`, `uv`,
+  `task`) are mounted `:ro` at VM creation
 - `sandbox.yaml` — VM config: mounts, `policy: public` egress, TLS inspection
 - `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
   placeholders; the host proxy injects real values for `allow` hosts only)
-- `Taskfile.yml` — `task image` builds + loads the toolchain image
+- `Taskfile.yml` — `task image` builds the base image, loads it into `msb`, and
+  removes the local Docker tag so only BuildKit's cache + `msb`'s store remain
 - `secrets.env.example` — format reference for `.env.age` contents
 
 Per-directory secrets live at `~/.codevault/<dirname>/.env.age` (`age -p`,
@@ -22,16 +24,18 @@ host-side decrypt at VM create). Never committed.
 
 - `msb` (`msb doctor` must pass; needs `/dev/kvm`)
 - `age`, `docker`, `task`, `jq`, `sqlite3`
-- `omp` on the host (mise `github:can1357-oh-my-pi`) — baked into the image at
-  `task image` time
+- `omp` on the host (mise `github:can1357-oh-my-pi`) — mounted `:ro` into
+  `/usr/local/bin/omp` at VM creation (`omp-box --recreate` after host upgrades)
 
 ## Guest toolset
 
-apt: git, git-lfs, gh, jq, python3+pip+venv, make, build-essential, file,
-rsync, unzip/zip, podman (+crun, uidmap, fuse-overlayfs, slirp4netns).
-From the host via `task image` (mise installs preferred since
-Arch binaries may need newer glibc): omp, bat, fd, eza, yq, ruff, uv, task.
+apt (in base image): git, git-lfs, gh, jq, python3+pip+venv, make,
+build-essential, file, rsync, unzip/zip, podman (+crun, uidmap,
+fuse-overlayfs, slirp4netns).
 Node 24 + npm come from the `node:24-bookworm-slim` stage.
+Mounted `:ro` from the host into `/usr/local/bin/` at `msb create` (mise
+installs preferred since Arch binaries may link newer glibc): omp, bat, fd,
+eza, yq, ruff, uv, task.
 
 ## Commands
 
@@ -39,9 +43,9 @@ Node 24 + npm come from the `node:24-bookworm-slim` stage.
 omp-box --init          # create ~/.codevault/<basename>/.env.age
 omp-box                 # create VM ompbox-<basename> if needed, run omp
 omp-box --shell         # shell in the VM instead of omp
-omp-box --recreate      # re-decrypt .env.age, recreate VM
+omp-box --recreate      # re-decrypt .env.age, rebind host tool mounts, recreate VM
 omp-box --stop          # msb stop
-task image              # rebuild toolchain after host omp updates
+task image              # build base OS image and stream into msb (only when Dockerfile changes)
 ```
 
 ## Mounts / boundaries
@@ -50,6 +54,7 @@ task image              # rebuild toolchain after host omp updates
 |---------------------------------------|--------------------------------|------|------------------------------|
 | `$PWD` (of `omp-box` run)             | `/workspace`                   | rw   | project root                 |
 | `~/.gitconfig`                        | `/root/.gitconfig`             | ro   | identity only, no creds      |
+| host `omp`, `bat`, `fd`, `eza`, `yq`, `ruff`, `uv`, `task` | `/usr/local/bin/<tool>` | ro | resolved host binaries (`--mount-file`) |
 | `~/.omp/plugins` (if present)         | `/root/.omp/plugins`           | ro   | installed omp plugins        |
 | `~/.omp/agent/skills` (resolved)      | `/root/.omp/agent/skills`      | ro   | skills (follows symlink)     |
 | `~/.omp/agent/extensions` (if present)| `/root/.omp/agent/extensions`  | ro   | agent extensions             |

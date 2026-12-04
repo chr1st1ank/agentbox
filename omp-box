@@ -12,9 +12,10 @@
 #   ~/.codevault/<basename>/.env.age   age -p encrypted env file (host-only)
 #   <repo-dir>                         toolchain image + sandbox/secrets yaml
 #
-# Mounts: $PWD rw → /workspace, ~/.gitconfig ro, plus ro mounts for host omp
-# skills, plugins, and extensions (can be large). Host omp config (config.yml,
-# shared.yml, agent.db snapshot) is copied into the VM at startup.
+# Mounts: $PWD rw → /workspace, ~/.gitconfig ro, host CLI tools (omp, bat, fd,
+# eza, yq, ruff, uv, task) ro → /usr/local/bin/*, plus ro mounts for host omp
+# skills, plugins, and extensions. Host omp config (config.yml, shared.yml,
+# agent.db snapshot) is copied into the VM at startup.
 
 set -euo pipefail
 
@@ -22,15 +23,30 @@ SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 AGENTBOX="${OMPB_AGENTBOX:-$SCRIPT_DIR}"
 CODEVAULT="${OMPB_CODEVAULT:-$HOME/.codevault}"
 VM_PREFIX="ompbox"
+HOST_TOOLS=(omp bat fd eza yq ruff uv task)
 
 die() { printf 'omp-box: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "missing dependency: $1"; }
 
 need msb
 need age
-need docker
 need sqlite3
 
+resolve_host_tool() {
+  local t="$1" p=""
+  if command -v mise >/dev/null 2>&1; then
+    p="$(mise which "$t" 2>/dev/null || true)"
+    if [ -z "$p" ] && [ -d "$HOME/.local/share/mise/installs/$t/latest" ]; then
+      p="$(find -L "$HOME/.local/share/mise/installs/$t/latest" -type f -executable -name "$t" 2>/dev/null | head -1)"
+    fi
+  fi
+  if [ -z "$p" ]; then
+    p="$(type -P "$t" 2>/dev/null || true)"
+  fi
+  case "$p" in *mise/shims*) p="" ;; esac
+  [ -n "$p" ] && [ -f "$p" ] || return 1
+  realpath "$p"
+}
 MODE=run
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -94,12 +110,8 @@ sync_omp_config() {
 # Create or recreate the VM.
 if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
   [ -f "$ENV_AGE" ] || die "no $ENV_AGE — run 'omp-box --init' first"
-  if ! msb image inspect omp-box-toolchain:local >/dev/null 2>&1; then
-    docker image inspect omp-box-toolchain:local >/dev/null 2>&1 \
-      || die "image omp-box-toolchain:local missing — run 'task image' in $AGENTBOX"
-    printf 'omp-box: loading omp-box-toolchain:local from Docker into msb...\n' >&2
-    docker image save omp-box-toolchain:local | msb load --tag omp-box-toolchain:local
-  fi
+  msb image inspect omp-box-toolchain:local >/dev/null 2>&1 \
+    || die "image omp-box-toolchain:local not cached in msb — run 'task image' in $AGENTBOX"
 
   # Decrypt on the host and export every KEY=value; secrets.yaml's ${VAR}
   # references resolve at `msb create` time.
@@ -113,6 +125,15 @@ if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
     env_args+=(-e "$key=\$MSB_$key")         # guest sees the placeholder
   done <<< "$decrypted"
   mount_args=(--mount-dir "$WORKDIR:/workspace")
+  for tool in "${HOST_TOOLS[@]}"; do
+    if tool_path="$(resolve_host_tool "$tool")"; then
+      mount_args+=(--mount-file "$tool_path:/usr/local/bin/$tool:ro")
+    elif [ "$tool" = omp ]; then
+      die "missing required host tool: omp"
+    else
+      printf 'omp-box: warning: host tool %s not found, skipping mount\n' "$tool" >&2
+    fi
+  done
   for spec in \
     "$HOME/.omp/plugins:/root/.omp/plugins" \
     "$HOME/.omp/agent/skills:/root/.omp/agent/skills" \
