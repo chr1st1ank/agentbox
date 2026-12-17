@@ -11,6 +11,7 @@
 #   omp-box --recreate [dir] recreate the VM: re-decrypt .env.age (re-prompts for
 #                          the passphrase) and re-resolve host tool/skill/plugin mounts
 #   omp-box --stop [dir]   stop the VM
+#   omp-box --cd           open a subshell in the repo checkout (exit to return)
 #
 # Prerequisite: `task image` must have loaded omp-box-toolchain:local into msb.
 #
@@ -36,10 +37,6 @@ HOST_TOOLS=(omp bat fd eza yq ruff uv task)
 die() { printf 'omp-box: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "missing dependency: $1"; }
 
-need msb
-need age
-need sqlite3
-
 resolve_host_tool() {
   local t="$1" p=""
   if command -v mise >/dev/null 2>&1; then
@@ -58,6 +55,7 @@ resolve_host_tool() {
 MODE=run
 while [ $# -gt 0 ]; do
   case "$1" in
+    --cd) cd "$AGENTBOX" || die "cannot cd to $AGENTBOX"; exec "${SHELL:-bash}" ;;
     --init) MODE=init ;;
     --edit) MODE=edit ;;
     --shell) MODE=shell ;;
@@ -68,6 +66,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+need msb
+need age
+need sqlite3
 
 WORKDIR="$(realpath "${1:-$PWD}")"
 [ -d "$WORKDIR" ] || die "not a directory: $WORKDIR"

@@ -47,6 +47,7 @@ omp-box                 # create VM ompbox-<basename> if needed, run omp
 omp-box --shell         # shell in the VM instead of omp
 omp-box --recreate      # re-decrypt .env.age, rebind host tool mounts, recreate VM
 omp-box --stop          # msb stop
+omp-box --cd            # subshell in the omp-box repo checkout (exit to return)
 task image              # build base OS image and stream into msb (only when Dockerfile changes)
 ```
 

@@ -17,6 +17,8 @@ inside a [microsandbox](https://github.com/superradcompany/microsandbox) microVM
 The launcher is `omp-box` in this repo — link it to `~/.local/bin/omp-box` or put the
 repo on `PATH`. Per-directory encrypted secrets live in
 `~/.codevault/<dirname>/.env.age` (`age -p`, host-side decryption at VM start).
+Open a subshell in the checkout from anywhere with `omp-box --cd` (like
+`chezmoi cd`; `exit` returns you to where you started).
 
 ## Requirements
 
