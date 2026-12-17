@@ -13,6 +13,7 @@
 #   omp-box --stop [dir]   stop the VM
 #   omp-box --cd           open a subshell in the repo checkout (exit to return)
 #   omp-box --check        report missing prerequisites (msb, age, sqlite3, host tools)
+#   omp-box -h, --help     show this usage
 #
 # Prerequisite: `task image` must have loaded omp-box-toolchain:local into msb.
 #
@@ -54,6 +55,11 @@ resolve_host_tool() {
   realpath "$p"
 }
 
+# Print the Usage block from this file's header, so help cannot drift from it.
+usage() {
+  sed -n '/^# Usage:/,/^#$/{/^#$/d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"
+}
+
 # Report all missing prerequisites at once; exit 1 if a required one is missing.
 check_deps() {
   local t p missing=0
@@ -82,6 +88,7 @@ check_deps() {
 MODE=run
 while [ $# -gt 0 ]; do
   case "$1" in
+    -h|--help) usage; exit 0 ;;
     --check) if check_deps; then exit 0; else exit 1; fi ;;
     --cd) cd "$AGENTBOX" || die "cannot cd to $AGENTBOX"; exec "${SHELL:-bash}" ;;
     --init) MODE=init ;;
