@@ -46,4 +46,6 @@ omp-box                       # creates VM ompbox-<dirname>, then runs omp
   host `~/.omp`.
 - Secrets in `.env.age` only take effect at `msb create`; `omp-box --recreate`
   after editing them.
+- Edit secrets with `omp-box --edit` (decrypts to RAM-backed `/dev/shm`, opens
+  vim, re-encrypts; you'll be asked for the passphrase twice).
 - `gh` auth is not configured in the guest — run `gh` from the host.

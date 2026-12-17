@@ -5,6 +5,8 @@
 #   omp-box [dir]          run omp in (or create) the sandbox for <dir>'s basename
 #                          (default dir: $PWD)
 #   omp-box --init [dir]   create ~/.codevault/<basename>/.env.age interactively
+#   omp-box --edit [dir]   decrypt .env.age, edit it in vim, re-encrypt (prompts
+#                          for the passphrase twice; run --recreate to apply)
 #   omp-box --shell [dir]  open a shell in the VM instead of running omp
 #   omp-box --recreate [dir] recreate the VM: re-decrypt .env.age (re-prompts for
 #                          the passphrase) and re-resolve host tool/skill/plugin mounts
@@ -57,6 +59,7 @@ MODE=run
 while [ $# -gt 0 ]; do
   case "$1" in
     --init) MODE=init ;;
+    --edit) MODE=edit ;;
     --shell) MODE=shell ;;
     --recreate) MODE=recreate ;;
     --stop) MODE=stop ;;
@@ -81,6 +84,30 @@ case "$MODE" in
     age -p -o "$ENV_AGE"
     chmod 600 "$ENV_AGE"
     echo "wrote $ENV_AGE"
+    exit 0
+    ;;
+  edit)
+    [ -f "$ENV_AGE" ] || die "no $ENV_AGE — run 'omp-box --init' first"
+    need vim
+    umask 077
+    # Plaintext only lives in RAM-backed /dev/shm (if available) and is removed on exit.
+    tmp_base=/dev/shm
+    { [ -d "$tmp_base" ] && [ -w "$tmp_base" ]; } || tmp_base="${TMPDIR:-/tmp}"
+    edit_dir="$(mktemp -d "$tmp_base/omp-box-edit.XXXXXX")"
+    trap 'rm -rf "$edit_dir"' EXIT
+    plain="$edit_dir/env"
+    age -d -o "$plain" "$ENV_AGE" || die "age decryption failed"
+    cp "$plain" "$plain.orig"
+    # No swap/undo/backup/viminfo files: they would leak the plaintext.
+    vim -n -i NONE -c 'set nobackup nowritebackup noundofile' "$plain"
+    if cmp -s "$plain" "$plain.orig"; then
+      echo "no changes"
+      exit 0
+    fi
+    age -p -o "$ENV_AGE.new" "$plain" || { rm -f "$ENV_AGE.new"; die "age encryption failed"; }
+    chmod 600 "$ENV_AGE.new"
+    mv "$ENV_AGE.new" "$ENV_AGE"
+    echo "updated $ENV_AGE — run 'omp-box --recreate' to apply"
     exit 0
     ;;
   stop)

@@ -42,6 +42,7 @@ eza, yq, ruff, uv, task.
 
 ```sh
 omp-box --init          # create ~/.codevault/<basename>/.env.age
+omp-box --edit          # decrypt .env.age, edit in vim, re-encrypt
 omp-box                 # create VM ompbox-<basename> if needed, run omp
 omp-box --shell         # shell in the VM instead of omp
 omp-box --recreate      # re-decrypt .env.age, rebind host tool mounts, recreate VM
