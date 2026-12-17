@@ -61,4 +61,10 @@ omp-box                       # creates VM ompbox-<dirname>, then runs omp
   A line without `@hosts` is rejected. See `secrets.env.example`.
 - Edit secrets with `omp-box --edit` (decrypts to RAM-backed `/dev/shm`, opens
   vim, re-encrypts; you'll be asked for the passphrase twice).
+- Behind a corporate proxy (host `https_proxy`/`http_proxy` set), the VM gets the
+  same proxy as env vars (plus `no_proxy`) and the host CA bundle, because the
+  host has no direct internet and msb's own `--proxy` sends `CONNECT <ip>`, which
+  Zscaler drops. `OMPB_PROXY=<url>` overrides, `OMPB_PROXY=none` disables;
+  applied at VM creation (`--recreate`). Traffic through the proxy is opaque to
+  msb, so secret substitution does not apply to it.
 - `gh` auth is not configured in the guest — run `gh` from the host.

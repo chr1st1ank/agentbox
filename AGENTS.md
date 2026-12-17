@@ -78,3 +78,8 @@ task image              # build base OS image and stream into msb (only when Doc
   `msb create` and the plaintext only exists in the host process env.
 - Each `.env.age` line is `NAME[:OPTIONS]@HOST[,HOST...]=value`; the hosts decide
   where the substituted secret may go; guest env holds `$MSB_*` placeholders.
+- Corporate proxy: `omp-box` passes the host's `https_proxy`/`http_proxy` (and
+  `no_proxy`) into the guest env and enables `--trust-host-cas` at VM creation;
+  `OMPB_PROXY=<url|none>` overrides. msb's transparent egress and `--proxy`
+  (CONNECT by IP) do not work behind Zscaler. Proxied traffic bypasses msb's TLS
+  interception, so `$MSB_*` secrets are not substituted on it.

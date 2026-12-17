@@ -15,6 +15,9 @@
 #   omp-box --check        report missing prerequisites (msb, age, sqlite3, host tools)
 #   omp-box -h, --help     show this usage
 #
+# Proxy: if https_proxy/http_proxy is set on the host, the VM gets it (plus the
+# host CAs) at creation. OMPB_PROXY=<url> overrides it, OMPB_PROXY=none disables.
+#
 # Prerequisite: `task image` must have loaded omp-box-toolchain:local into msb.
 #
 # Layout:
@@ -237,9 +240,38 @@ if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
     fi
   done
 
+  # Behind a corporate proxy the host has no direct internet, so the VM's
+  # transparent egress fails ("Connection reset by peer"). msb's own --proxy
+  # cannot help: it sends CONNECT <ip>:443, which Zscaler drops. Instead give
+  # the guest the host's proxy as plain env vars (clients CONNECT by hostname)
+  # and ship the host CAs so the proxy's TLS-inspection CA is trusted.
+  # OMPB_PROXY=<url> overrides the host variables; OMPB_PROXY=none disables.
+  net_args=()
+  proxy_url="${OMPB_PROXY-${https_proxy:-${HTTPS_PROXY:-${http_proxy:-${HTTP_PROXY:-}}}}}"
+  [ "$proxy_url" = none ] && proxy_url=""
+  if [ -n "$proxy_url" ]; then
+    case "${proxy_url#*://}" in
+      *@*)
+        printf 'omp-box: warning: proxy URL contains credentials (would be stored in the VM config); not passing it to the VM\n' >&2
+        proxy_url="" ;;
+    esac
+  fi
+  if [ -n "$proxy_url" ]; then
+    for var in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; do
+      env_args+=(-e "$var=$proxy_url")
+    done
+    no_proxy_list="${no_proxy:-${NO_PROXY:-}}"
+    if [ -n "$no_proxy_list" ]; then
+      env_args+=(-e "no_proxy=$no_proxy_list" -e "NO_PROXY=$no_proxy_list")
+    fi
+    net_args+=(--trust-host-cas)
+    printf 'omp-box: guest uses proxy %s\n' "$proxy_url" >&2
+  fi
+
   msb create --replace \
     --name "$VM" \
     --conf "$AGENTBOX/sandbox.yaml" \
+    "${net_args[@]}" \
     "${secret_args[@]}" \
     "${mount_args[@]}" \
     "${env_args[@]}"
