@@ -3,19 +3,25 @@
 #
 # Usage:
 #   omp-box [dir]          run omp in (or create) the sandbox for <dir>'s basename
+#                          (default dir: $PWD)
 #   omp-box --init [dir]   create ~/.codevault/<basename>/.env.age interactively
 #   omp-box --shell [dir]  open a shell in the VM instead of running omp
-#   omp-box --recreate [dir] force `msb create` (re-prompts for the passphrase)
+#   omp-box --recreate [dir] recreate the VM: re-decrypt .env.age (re-prompts for
+#                          the passphrase) and re-resolve host tool/skill/plugin mounts
 #   omp-box --stop [dir]   stop the VM
+#
+# Prerequisite: `task image` must have loaded omp-box-toolchain:local into msb.
 #
 # Layout:
 #   ~/.codevault/<basename>/.env.age   age -p encrypted env file (host-only)
 #   <repo-dir>                         toolchain image + sandbox/secrets yaml
 #
-# Mounts: $PWD rw → /workspace, ~/.gitconfig ro, host CLI tools (omp, bat, fd,
-# eza, yq, ruff, uv, task) ro → /usr/local/bin/*, plus ro mounts for host omp
-# skills, plugins, and extensions. Host omp config (config.yml, shared.yml,
-# agent.db snapshot) is copied into the VM at startup.
+# At VM creation (create/--recreate) the following are mounted:
+#   <dir> rw → /workspace, ~/.gitconfig ro, host CLI tools (omp, bat, fd, eza,
+#   yq, ruff, uv, task) ro → /usr/local/bin/*, and ro mounts for host omp
+#   skills, plugins, and extensions (when present).
+# On every start, host omp config (config.yml, shared.yml with ~/.config/omp/
+# paths rewritten for the guest, agent.db snapshot) is copied into the VM.
 
 set -euo pipefail
 
@@ -62,6 +68,7 @@ done
 
 WORKDIR="$(realpath "${1:-$PWD}")"
 [ -d "$WORKDIR" ] || die "not a directory: $WORKDIR"
+if [ $# -gt 0 ]; then shift; fi   # remaining args are passed to omp
 NAME="$(basename "$WORKDIR")"
 VM="$VM_PREFIX-$NAME"
 ENV_AGE="$CODEVAULT/$NAME/.env.age"
@@ -125,6 +132,9 @@ if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
     env_args+=(-e "$key=\$MSB_$key")         # guest sees the placeholder
   done <<< "$decrypted"
   mount_args=(--mount-dir "$WORKDIR:/workspace")
+  if [ -e "$HOME/.gitconfig" ]; then
+    mount_args+=(--mount-file "$(realpath "$HOME/.gitconfig"):/root/.gitconfig:ro")
+  fi
   for tool in "${HOST_TOOLS[@]}"; do
     if tool_path="$(resolve_host_tool "$tool")"; then
       mount_args+=(--mount-file "$tool_path:/usr/local/bin/$tool:ro")

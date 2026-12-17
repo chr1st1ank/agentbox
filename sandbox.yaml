@@ -6,8 +6,6 @@ workdir: "/workspace"
 security: default
 env:
   PI_CONFIG_FILES: "/root/.config/omp/shared.yml"
-mounts:
-  - "/home/christian/.gitconfig:/root/.gitconfig:ro"
 network:
   policy: public
   ports:

@@ -10,7 +10,8 @@ Run [omp](https://github.com/can1357/oh-my-pi) inside a
 - `toolchain/Dockerfile` — base OS (`debian:bookworm-slim` + Node 24 + apt
   packages); host CLI tools (`omp`, `bat`, `fd`, `eza`, `yq`, `ruff`, `uv`,
   `task`) are mounted `:ro` at VM creation
-- `sandbox.yaml` — VM config: mounts, `policy: public` egress, TLS inspection
+- `sandbox.yaml` — VM config: resources, `policy: public` egress, TLS inspection,
+  ports 8000/3000 published on `127.0.0.1`
 - `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
   placeholders; the host proxy injects real values for `allow` hosts only)
 - `Taskfile.yml` — `task image` builds the base image, loads it into `msb`, and
