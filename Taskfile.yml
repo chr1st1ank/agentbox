@@ -9,9 +9,32 @@ tasks:
       - task --list
 
   doctor:
-    desc: Check microsandbox installation
+    desc: Check prerequisite tools (omp-box --check, docker) and the microsandbox installation
     cmds:
+      - |
+        status=0
+        command -v docker >/dev/null 2>&1 || { echo "MISSING   docker (needed by 'task image')"; status=1; }
+        '{{.TASKFILE_DIR}}/omp-box' --check || status=1
+        if [ "$status" != 0 ]; then
+          echo "doctor failed: install the missing tools above (this task does not install them)" >&2
+          exit 1
+        fi
       - msb doctor
+
+  install:
+    desc: Run doctor, link omp-box into ~/.local/bin, create the codevault
+    cmds:
+      - task: doctor
+      - mkdir -p "$HOME/.local/bin"
+      - ln -sfn '{{.TASKFILE_DIR}}/omp-box' "$HOME/.local/bin/omp-box"
+      - mkdir -p -m 700 "${OMPB_CODEVAULT:-$HOME/.codevault}"
+      - |
+        echo "installed: $HOME/.local/bin/omp-box -> {{.TASKFILE_DIR}}/omp-box"
+        echo "codevault: ${OMPB_CODEVAULT:-$HOME/.codevault}"
+        case ":$PATH:" in
+          *":$HOME/.local/bin:"*) ;;
+          *) echo "warning: $HOME/.local/bin is not on PATH — add it in your shell rc" >&2 ;;
+        esac
 
   image:
     desc: Build base toolchain image and load into msb

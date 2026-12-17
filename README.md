@@ -10,12 +10,14 @@ inside a [microsandbox](https://github.com/superradcompany/microsandbox) microVM
   ports 8000/3000 published on `127.0.0.1`
 - `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
   placeholders; the host proxy injects real values for `allow`-listed hosts)
-- `Taskfile.yml` — `task image` builds the base image, loads it into `msb`, and
-  drops the duplicate Docker image tag
+- `Taskfile.yml` — `task doctor` checks prerequisites (`omp-box --check`, `docker`)
+  and runs `msb doctor`; `task install` runs doctor, then links `omp-box` into
+  `~/.local/bin` and creates the codevault; `task image` builds the base image,
+  loads it into `msb`, and drops the duplicate Docker image tag
 - `secrets.env.example` — format reference for `.env.age` contents
 
-The launcher is `omp-box` in this repo — link it to `~/.local/bin/omp-box` or put the
-repo on `PATH`. Per-directory encrypted secrets live in
+The launcher is `omp-box` in this repo (`task install` links it into
+`~/.local/bin`). Per-directory encrypted secrets live in
 `~/.codevault/<dirname>/.env.age` (`age -p`, host-side decryption at VM start).
 Open a subshell in the checkout from anywhere with `omp-box --cd` (like
 `chezmoi cd`; `exit` returns you to where you started).
@@ -27,9 +29,14 @@ Open a subshell in the checkout from anywhere with `omp-box --cd` (like
 - Host CLI tools installed via `mise` (`omp`, `bat`, `fd`, `eza`, `yq`, `ruff`,
   `uv`, `task`); `omp` is required, the others are skipped with a warning
 
+`task doctor` (or `omp-box --check`) reports anything missing; it does not
+install tools for you.
+
 ## First run
 
 ```sh
+git clone https://github.com/chr1st1ank/agentbox.git && cd agentbox
+task install                  # doctor (tools + msb doctor), link omp-box, create ~/.codevault
 task image                    # once (only needed when toolchain/Dockerfile changes)
 cd <project>
 omp-box --init                # create ~/.codevault/<dirname>/.env.age

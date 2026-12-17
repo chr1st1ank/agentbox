@@ -12,6 +12,7 @@
 #                          the passphrase) and re-resolve host tool/skill/plugin mounts
 #   omp-box --stop [dir]   stop the VM
 #   omp-box --cd           open a subshell in the repo checkout (exit to return)
+#   omp-box --check        report missing prerequisites (msb, age, sqlite3, host tools)
 #
 # Prerequisite: `task image` must have loaded omp-box-toolchain:local into msb.
 #
@@ -52,9 +53,36 @@ resolve_host_tool() {
   [ -n "$p" ] && [ -f "$p" ] || return 1
   realpath "$p"
 }
+
+# Report all missing prerequisites at once; exit 1 if a required one is missing.
+check_deps() {
+  local t p missing=0
+  for t in msb age sqlite3; do
+    if command -v "$t" >/dev/null 2>&1; then
+      printf 'ok        %s\n' "$t"
+    else
+      printf 'MISSING   %s\n' "$t"
+      missing=1
+    fi
+  done
+  for t in "${HOST_TOOLS[@]}"; do
+    if p="$(resolve_host_tool "$t")"; then
+      printf 'ok        %s (%s)\n' "$t" "$p"
+    elif [ "$t" = omp ]; then
+      printf 'MISSING   %s (host tool, required)\n' "$t"
+      missing=1
+    else
+      printf 'optional  %s not found (skipped at VM creation)\n' "$t"
+    fi
+  done
+  command -v vim >/dev/null 2>&1 || printf 'optional  vim not found (needed for --edit)\n'
+  return "$missing"
+}
+
 MODE=run
 while [ $# -gt 0 ]; do
   case "$1" in
+    --check) if check_deps; then exit 0; else exit 1; fi ;;
     --cd) cd "$AGENTBOX" || die "cannot cd to $AGENTBOX"; exec "${SHELL:-bash}" ;;
     --init) MODE=init ;;
     --edit) MODE=edit ;;

@@ -5,8 +5,8 @@ Run [omp](https://github.com/can1357/oh-my-pi) inside a
 
 ## Layout
 
-- `omp-box` — the launcher; link to `~/.local/bin/omp-box` (`ln -s .../agentbox/omp-box
-  ~/.local/bin/omp-box`) or add this dir to `PATH`
+- `omp-box` — the launcher; `task install` symlinks it to `~/.local/bin/omp-box`
+  (or add this dir to `PATH`)
 - `toolchain/Dockerfile` — base OS (`debian:bookworm-slim` + Node 24 + apt
   packages); host CLI tools (`omp`, `bat`, `fd`, `eza`, `yq`, `ruff`, `uv`,
   `task`) are mounted `:ro` at VM creation
@@ -14,8 +14,10 @@ Run [omp](https://github.com/can1357/oh-my-pi) inside a
   ports 8000/3000 published on `127.0.0.1`
 - `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
   placeholders; the host proxy injects real values for `allow` hosts only)
-- `Taskfile.yml` — `task image` builds the base image, loads it into `msb`, and
-  removes the local Docker tag so only BuildKit's cache + `msb`'s store remain
+- `Taskfile.yml` — `task doctor` checks prerequisites and runs `msb doctor`;
+  `task install` runs doctor, links `omp-box`, creates the codevault; `task image`
+  builds the base image, loads it into `msb`, and removes the local Docker tag so
+  only BuildKit's cache + `msb`'s store remain
 - `secrets.env.example` — format reference for `.env.age` contents
 
 Per-directory secrets live at `~/.codevault/<dirname>/.env.age` (`age -p`,
@@ -41,6 +43,9 @@ eza, yq, ruff, uv, task.
 ## Commands
 
 ```sh
+task doctor             # check tools (omp-box --check, docker) + msb doctor
+task install            # doctor, then symlink omp-box into ~/.local/bin, create ~/.codevault
+omp-box --check         # report missing prerequisites (does not install anything)
 omp-box --init          # create ~/.codevault/<basename>/.env.age
 omp-box --edit          # decrypt .env.age, edit in vim, re-encrypt
 omp-box                 # create VM ompbox-<basename> if needed, run omp
