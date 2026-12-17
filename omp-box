@@ -18,8 +18,10 @@
 # Prerequisite: `task image` must have loaded omp-box-toolchain:local into msb.
 #
 # Layout:
-#   ~/.codevault/<basename>/.env.age   age -p encrypted env file (host-only)
-#   <repo-dir>                         toolchain image + sandbox/secrets yaml
+#   ~/.codevault/<basename>/.env.age   age -p encrypted env file (host-only); every
+#                                      line is a protected secret, written in msb's
+#                                      --secret syntax:  NAME[:OPTIONS]@HOST[,HOST...]=value
+#   <repo-dir>                         toolchain image + sandbox yaml
 #
 # At VM creation (create/--recreate) the following are mounted:
 #   <dir> rw → /workspace, ~/.gitconfig ro, host CLI tools (omp, bat, fd, eza,
@@ -184,15 +186,28 @@ if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
   msb image inspect omp-box-toolchain:local >/dev/null 2>&1 \
     || die "image omp-box-toolchain:local not cached in msb — run 'task image' in $AGENTBOX"
 
-  # Decrypt on the host and export every KEY=value; secrets.yaml's ${VAR}
-  # references resolve at `msb create` time.
+  # Decrypt on the host. Every line is a protected secret in msb's own
+  # `--secret` syntax plus the value:
+  #   NAME[:OPTIONS]@HOST[,HOST...]=value     e.g. GH_TOKEN@github.com,api.github.com=ghp_...
+  # The value is exported for msb to read at create time; the guest gets only the
+  # $MSB_NAME placeholder, which the host proxy swaps for the real value on
+  # requests to the listed hosts.
   decrypted="$(age -d "$ENV_AGE")" || die "age decryption failed"
   env_args=()
+  secret_args=()
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|\#*) continue ;; esac
-    key="${line%%=*}"
+    spec="${line%%=*}"
     val="${line#*=}"
-    export "$key=$val"                       # secrets.yaml ${VAR} resolves here
+    key="${spec%%[@:]*}"
+    [[ "$line" == *=* && "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
+      || die ".env.age: malformed line (expected NAME[:OPTIONS]@HOST[,HOST...]=value; content not shown)"
+    case "$spec" in
+      *@?*) ;;
+      *) die ".env.age: $key has no allowed hosts - write it as $key@host1,host2=value (every entry is a protected secret)" ;;
+    esac
+    export "$key=$val"                       # msb --secret reads the value from here
+    secret_args+=(--secret "$spec")
     env_args+=(-e "$key=\$MSB_$key")         # guest sees the placeholder
   done <<< "$decrypted"
   mount_args=(--mount-dir "$WORKDIR:/workspace")
@@ -225,7 +240,7 @@ if [ "$MODE" = recreate ] || ! msb inspect "$VM" >/dev/null 2>&1; then
   msb create --replace \
     --name "$VM" \
     --conf "$AGENTBOX/sandbox.yaml" \
-    --secret-conf "$AGENTBOX/secrets.yaml" \
+    "${secret_args[@]}" \
     "${mount_args[@]}" \
     "${env_args[@]}"
 fi

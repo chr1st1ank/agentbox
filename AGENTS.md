@@ -12,16 +12,16 @@ Run [omp](https://github.com/can1357/oh-my-pi) inside a
   `task`) are mounted `:ro` at VM creation
 - `sandbox.yaml` — VM config: resources, `policy: public` egress, TLS inspection,
   ports 8000/3000 published on `127.0.0.1`
-- `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
-  placeholders; the host proxy injects real values for `allow` hosts only)
 - `Taskfile.yml` — `task doctor` checks prerequisites and runs `msb doctor`;
   `task install` runs doctor, links `omp-box`, creates the codevault; `task image`
   builds the base image, loads it into `msb`, and removes the local Docker tag so
   only BuildKit's cache + `msb`'s store remain
-- `secrets.env.example` — format reference for `.env.age` contents
+- `secrets.env.example` — format reference for `.env.age` contents (secret + allowed hosts per line)
 
 Per-directory secrets live at `~/.codevault/<dirname>/.env.age` (`age -p`,
-host-side decrypt at VM create). Never committed.
+host-side decrypt at VM create). Every line is one protected secret with its own
+allowed hosts (`NAME[:OPTIONS]@HOST[,HOST...]=value`), passed to `msb create
+--secret`. Never committed.
 
 ## Requirements
 
@@ -76,5 +76,5 @@ task image              # build base OS image and stream into msb (only when Doc
   state stay isolated inside the VM.
 - `~/.codevault` is never mounted; `.env.age` is decrypted on the host before
   `msb create` and the plaintext only exists in the host process env.
-- `secrets.yaml` decides where substituted secrets may go (`allow` hosts);
-  guest env holds `$MSB_*` placeholders either way.
+- Each `.env.age` line is `NAME[:OPTIONS]@HOST[,HOST...]=value`; the hosts decide
+  where the substituted secret may go; guest env holds `$MSB_*` placeholders.

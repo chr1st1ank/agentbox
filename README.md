@@ -8,17 +8,17 @@ inside a [microsandbox](https://github.com/superradcompany/microsandbox) microVM
 - `toolchain/Dockerfile` — debian-slim + Node 24 + git/gh/curl/python/podman
 - `sandbox.yaml` — VM config: resources, `policy: public` egress, TLS inspection,
   ports 8000/3000 published on `127.0.0.1`
-- `secrets.yaml` — msb secret-substitution rules (guest sees `$MSB_*`
-  placeholders; the host proxy injects real values for `allow`-listed hosts)
 - `Taskfile.yml` — `task doctor` checks prerequisites (`omp-box --check`, `docker`)
   and runs `msb doctor`; `task install` runs doctor, then links `omp-box` into
   `~/.local/bin` and creates the codevault; `task image` builds the base image,
   loads it into `msb`, and drops the duplicate Docker image tag
-- `secrets.env.example` — format reference for `.env.age` contents
+- `secrets.env.example` — format reference for `.env.age` contents (secret value
+  and allowed hosts in one line)
 
 The launcher is `omp-box` in this repo (`task install` links it into
 `~/.local/bin`). Per-directory encrypted secrets live in
-`~/.codevault/<dirname>/.env.age` (`age -p`, host-side decryption at VM start).
+`~/.codevault/<dirname>/.env.age` (`age -p`, host-side decryption at VM start);
+each line carries its own allowed hosts.
 Open a subshell in the checkout from anywhere with `omp-box --cd` (like
 `chezmoi cd`; `exit` returns you to where you started).
 
@@ -54,7 +54,11 @@ omp-box                       # creates VM ompbox-<dirname>, then runs omp
   mounted read-only at VM creation — guest sessions and state cannot mutate
   host `~/.omp`.
 - Secrets in `.env.age` only take effect at `msb create`; `omp-box --recreate`
-  after editing them.
+  after editing them. Every line is a protected secret in msb's `--secret`
+  syntax: `NAME[:OPTIONS]@HOST[,HOST...]=value` (e.g.
+  `GH_TOKEN@github.com,api.github.com=ghp_xxx`). The guest only gets a
+  `$MSB_NAME` placeholder; the proxy substitutes the value for those hosts only.
+  A line without `@hosts` is rejected. See `secrets.env.example`.
 - Edit secrets with `omp-box --edit` (decrypts to RAM-backed `/dev/shm`, opens
   vim, re-encrypts; you'll be asked for the passphrase twice).
 - `gh` auth is not configured in the guest — run `gh` from the host.
